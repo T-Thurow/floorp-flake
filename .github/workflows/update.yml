@@ -1,0 +1,79 @@
+name: Update Floorp
+
+on:
+  schedule:
+    - cron: "17 4 * * *" # daily at 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check for a new release and update sources.json
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/release.json"
+          gh api repos/Floorp-Projects/Floorp/releases/latest > "$release"
+
+          current=$(jq -r .version sources.json)
+          tag=$(jq -r .tag_name "$release")
+          latest=${tag#v}
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          echo "latest=$latest"   >> "$GITHUB_OUTPUT"
+
+          if [ "$current" = "$latest" ]; then
+            echo "Floorp is up to date: $current"
+            exit 0
+          fi
+          echo "New version: $current -> $latest"
+
+          repo=Floorp-Projects/Floorp
+          if [ "$(jq -r '.immutable // false' "$release")" != "true" ]; then
+            echo "::error::Release $tag is not immutable, no attestation to verify"; exit 1
+          fi
+
+          base="https://github.com/$repo/releases/download/$tag"
+          dl="$RUNNER_TEMP/dl"
+          mkdir -p "$dl"
+          new=$(jq -n --arg v "$latest" '{version: $v, sources: {}}')
+
+          for system in x86_64-linux aarch64-linux; do
+            file="floorp-linux-${system%-linux}.tar.xz"
+            curl -fsSL --retry 3 -o "$dl/$file" "$base/$file"
+
+            # Verify the download against the signed release attestation
+            gh release verify-asset "$tag" "$dl/$file" -R "$repo"
+
+            # Hash of the verified file; Nix checks every later download against it
+            hash=$(sha256sum "$dl/$file" | cut -d' ' -f1)
+            new=$(jq --arg s "$system" --arg u "$base/$file" --arg h "$hash" \
+                    '.sources[$s] = {url: $u, sha256: $h}' <<<"$new")
+          done
+
+          echo "$new" > sources.json
+          cat sources.json
+
+      - name: Create pull request
+        id: cpr
+        if: steps.check.outputs.current != steps.check.outputs.latest
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ github.token }}
+          branch: update/floorp
+          delete-branch: true
+          commit-message: "floorp: ${{ steps.check.outputs.current }} -> ${{ steps.check.outputs.latest }}"
+          title: "floorp: ${{ steps.check.outputs.current }} -> ${{ steps.check.outputs.latest }}"
+          body: |
+            Automated Floorp update.
+
+            Changelog: https://blog.floorp.app/en/release/${{ steps.check.outputs.latest }}/
+            Release: https://github.com/Floorp-Projects/Floorp/releases/tag/v${{ steps.check.outputs.latest }}
