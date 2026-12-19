@@ -1,12 +1,11 @@
 # floorp-flake
+⚠️: **Use official Floorp flake at https://github.com/Floorp-Projects/Floorp-Nix instead.**
 
-Floorp as a standalone flake, after `floorp-bin` was removed from nixpkgs
-(NixOS/nixpkgs#594421). `package.nix` is the original nixpkgs package
-(official binary release + `autoPatchelfHook`, wrapped with `wrapFirefox`).
+~~Floorp as a standalone flake, after `floorp-bin` was removed from nixpkgs~~
+~~(NixOS/nixpkgs#594421). `package.nix` is the original nixpkgs package~~
+~~(official binary release + `autoPatchelfHook`, wrapped with `wrapFirefox`).~~
 
-This overlay is supposed to bring `floorp` and `floorp-bin` back.
-
-⚠️: I build this for myself and it is still experimental. Feel free to use/copy/fork but should official floorp support be added back to nixpkgs or should i switch to another browser i will archive this flake. 
+~~This overlay is supposed to bring `floorp` and `floorp-bin` back.~~
 
 ## Files
 
